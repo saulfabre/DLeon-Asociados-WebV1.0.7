@@ -10,41 +10,14 @@
         </div>
 
         <ul class="sidebar-nav">
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "dashboard" ? "active" : null)" href="/dashboard">
-                    <i class="nav-icon cil-home" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Inicio</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "vehicles" ? "active" : null)" href="/vehiculos">
-                    <i class="nav-icon cil-car-alt" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Vehículos</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "customers" ? "active" : null)" href="/clientes">
-                    <i class="nav-icon cil-people" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Clientes</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "parts" ? "active" : null)" href="/Repuestos">
-                    <i class="nav-icon cil-basket" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Repuestos</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "insurance" ? "active" : null)" href="/Seguros">
-                    <i class="nav-icon cil-shield-alt" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Seguros</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "warranties" ? "active" : null)" href="/Garantias">
-                    <i class="nav-icon cil-check-circle" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Garantías</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link @(ActivePage == "suppliers" ? "active" : null)" href="/Proveedores">
-                    <i class="nav-icon cil-briefcase" aria-hidden="true"></i><span class="d-sidebar-narrow-none">Proveedores</span>
-                </a>
-            </li>
+            @foreach (var item in Menu.Where(m => Permisos.Contains(m.Clave)))
+            {
+                <li class="nav-item">
+                    <a class="nav-link @(ActivePage == item.Activo ? "active" : null)" href="@item.Ruta">
+                        <i class="nav-icon @item.Icono" aria-hidden="true"></i><span class="d-sidebar-narrow-none">@item.Texto</span>
+                    </a>
+                </li>
+            }
         </ul>
 
         <div class="sidebar-footer">
@@ -54,16 +27,21 @@
                         aria-expanded="@(IsUserMenuOpen ? "true" : "false")"
                     aria-label="Opciones de perfil y sesión"
                     @onclick="ToggleUserMenu">
-                        <span class="avatar avatar-md bg-dark text-white rounded">A</span>
+                        <span class="avatar avatar-md bg-dark text-white rounded">@Inicial</span>
                     <span class="small text-start admin-user-info">
-                        <span class="d-block fw-semibold">Administrador</span>
-                        <span class="d-block">admin@dleon.com</span>
+                        <span class="d-block fw-semibold">@NombreUsuario<span class="d-block fw-normal opacity-75">@Rol</span></span>
+                        <span class="d-block">@Usuario</span>
                     </span>
                     <span class="admin-user-options" aria-hidden="true"><span></span><span></span><span></span></span>
                 </button>
                 <ul class="dropdown-menu w-100 @(IsUserMenuOpen ? "show" : null)">
                     <li><a class="dropdown-item d-flex align-items-center gap-2" href="#"><i class="cil-user" aria-hidden="true"></i>Ver perfil</a></li>
-                    <li><a class="dropdown-item d-flex align-items-center gap-2" href="/login"><i class="cil-account-logout" aria-hidden="true"></i>Cerrar sesión</a></li>
+                    <li>
+                        <form method="post" action="/logout" data-enhance="false" class="m-0">
+                            <AntiforgeryToken />
+                            <button type="submit" class="dropdown-item d-flex align-items-center gap-2"><i class="cil-account-logout" aria-hidden="true"></i>Cerrar sesión</button>
+                        </form>
+                    </li>
                 </ul>
             </div>
         </div>
@@ -81,7 +59,40 @@
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
     private bool IsUserMenuOpen { get; set; }
+    private string Usuario { get; set; } = string.Empty;
+    private string NombreUsuario { get; set; } = string.Empty;
+    private string Rol { get; set; } = string.Empty;
+    private HashSet<string> Permisos { get; set; } = [];
+
+    private static readonly (string Clave, string Activo, string Ruta, string Icono, string Texto)[] Menu =
+    [
+        ("dashboard", "dashboard", "/dashboard", "cil-home", "Inicio"),
+        ("vehiculos", "vehicles", "/vehiculos", "cil-car-alt", "Vehículos"),
+        ("clientes", "customers", "/clientes", "cil-people", "Clientes"),
+        ("repuestos", "parts", "/Repuestos", "cil-basket", "Repuestos"),
+        ("seguros", "insurance", "/Seguros", "cil-shield-alt", "Seguros"),
+        ("garantias", "warranties", "/Garantias", "cil-check-circle", "Garantías"),
+        ("proveedores", "suppliers", "/Proveedores", "cil-briefcase", "Proveedores"),
+        ("roles", "roles", "/roles", "cil-lock-locked", "Roles"),
+        ("usuarios", "users", "/usuarios", "cil-user", "Usuarios")
+    ];
+    private string Inicial => string.IsNullOrEmpty(NombreUsuario) ? "U" : NombreUsuario[..1].ToUpperInvariant();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthenticationState is not null)
+        {
+            var estado = await AuthenticationState;
+            Usuario = estado.User.Identity?.Name ?? string.Empty;
+            NombreUsuario = estado.User.FindFirst("nombre")?.Value ?? "Usuario";
+            Rol = estado.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+            Permisos = estado.User.FindAll("permiso").Select(c => c.Value).ToHashSet();
+        }
+    }
 
     private void ToggleUserMenu()
     {

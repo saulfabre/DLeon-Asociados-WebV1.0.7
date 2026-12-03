@@ -1,5 +1,11 @@
 @page "/login"
-@rendermode InteractiveServer
+@using DLeon_Asociados_Web.Services
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject AdminAuthService AuthService
+@inject NavigationManager NavigationManager
+
+@* Se renderiza en el servidor (sin modo interactivo) para poder emitir la cookie de sesión. *@
 
 <PageTitle>D'Leon Asociados. Login</PageTitle>
 
@@ -14,19 +20,27 @@
     </header>
 
     <div class="login-section">
-        <div class="login-box">
+        <form method="post" @formname="login" @onsubmit="IniciarSesion" class="login-box">
+            <AntiforgeryToken />
             <h1 class="login-title">
-                Inicia sesión para encontrar tu próximo vehículo.
+                Inicia sesión para acceder al panel de administración.
             </h1>
+
+            @if (!string.IsNullOrEmpty(Mensaje))
+            {
+                <p class="login-error" role="alert" style="color:#b91c1c;font-weight:600;margin:0 0 12px">@Mensaje</p>
+            }
 
             <div class="login-field">
                 <label for="email" class="login-label">Correo electrónico*</label>
-                <input id="email" type="email" class="login-input" placeholder="nombre@ejemplo.com" />
+                <input id="email" name="Input.Email" type="email" class="login-input" placeholder="nombre@ejemplo.com"
+                       autocomplete="username" required maxlength="150" value="@Input?.Email" />
             </div>
 
             <div class="login-field">
                 <label for="password" class="login-label">Contraseña*</label>
-                <input id="password" type="password" class="login-input" placeholder="*****" />
+                <input id="password" name="Input.Password" type="password" class="login-input" placeholder="*****"
+                       autocomplete="current-password" required maxlength="200" />
             </div>
 
             <a href="/forgot-password" class="login-forgot">¿Olvidaste tu contraseña?</a>
@@ -39,12 +53,60 @@
                 de D'Leon Asociados.
             </p>
 
-            <a href="/dashboard" class="submit-btn">Iniciar sesión</a>
-
-            <p class="login-register">
-                ¿Aún no tienes cuenta?
-                <a href="/register">Regístrate</a>
-            </p>
-        </div>
+            <button type="submit" class="submit-btn" style="border:0;width:100%;cursor:pointer">Iniciar sesión</button>
+        </form>
     </div>
 </div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginInput? Input { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? Mensaje;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+        {
+            NavigationManager.NavigateTo(AdminAuthService.UrlLocalSegura(ReturnUrl) ?? AdminAuthService.PaginaInicial(HttpContext.User));
+        }
+    }
+
+    private async Task IniciarSesion()
+    {
+        if (string.IsNullOrWhiteSpace(Input?.Email) || string.IsNullOrEmpty(Input?.Password))
+        {
+            Mensaje = "Ingresa tu correo y tu contraseña.";
+            return;
+        }
+
+        var clave = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconocido";
+        if (AuthService.EstaBloqueado(clave, out var restante))
+        {
+            Mensaje = $"Demasiados intentos fallidos. Espera {Math.Ceiling(restante.TotalMinutes)} minuto(s) e inténtalo de nuevo.";
+            return;
+        }
+
+        var usuario = await AuthService.ValidarAsync(Input!.Email, Input.Password, clave);
+        if (usuario is null)
+        {
+            Mensaje = "Correo o contraseña incorrectos.";
+            return;
+        }
+
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, usuario);
+        NavigationManager.NavigateTo(AdminAuthService.UrlLocalSegura(ReturnUrl) ?? AdminAuthService.PaginaInicial(usuario), forceLoad: true);
+    }
+
+    private sealed class LoginInput
+    {
+        public string? Email { get; set; }
+
+        public string? Password { get; set; }
+    }
+}

@@ -427,3 +427,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Credenciales locales del panel
+credenciales-admin.local.txt

@@ -1,0 +1,63 @@
+.pagina-usuarios {
+    padding: 24px;
+}
+
+.encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.encabezado h1 {
+    margin: 0;
+    font-weight: 700;
+}
+
+.subtitulo {
+    margin: 4px 0 0;
+    color: #6b7280;
+}
+
+.tarjeta {
+    background: #fff;
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.barra {
+    margin-bottom: 12px;
+}
+
+.buscador {
+    max-width: 320px;
+}
+
+.estado {
+    padding: 24px;
+    text-align: center;
+    color: #6b7280;
+}
+
+.descripcion {
+    display: block;
+    color: #6b7280;
+}
+
+.permisos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.permisos .badge {
+    border: 1px solid #e5e7eb;
+    font-weight: 500;
+}
+
+.modulos {
+    max-height: 240px;
+    overflow: auto;
+}
