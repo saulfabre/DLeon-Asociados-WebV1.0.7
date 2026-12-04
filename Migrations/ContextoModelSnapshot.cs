@@ -528,6 +528,47 @@ namespace DLeon_Asociados_Web.Migrations
                     b.ToTable("Repuestos");
                 });
 
+            modelBuilder.Entity("DLeon_Asociados_Web.Models.Roles", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<bool>("Existe")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Permisos")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasDefaultValue("");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique()
+                        .HasFilter("[Existe] = 1");
+
+                    b.ToTable("Roles");
+                });
+
             modelBuilder.Entity("DLeon_Asociados_Web.Models.Seguros", b =>
                 {
                     b.Property<int>("Id")
@@ -630,6 +671,56 @@ namespace DLeon_Asociados_Web.Migrations
                     b.HasIndex("VehiculoId");
 
                     b.ToTable("Seguros");
+                });
+
+            modelBuilder.Entity("DLeon_Asociados_Web.Models.Usuarios", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("Existe")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("RolId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasFilter("[Existe] = 1");
+
+                    b.HasIndex("RolId");
+
+                    b.ToTable("Usuarios");
                 });
 
             modelBuilder.Entity("DLeon_Asociados_Web.Models.Vehiculos", b =>
@@ -849,6 +940,17 @@ namespace DLeon_Asociados_Web.Migrations
                     b.Navigation("Vehiculo");
                 });
 
+            modelBuilder.Entity("DLeon_Asociados_Web.Models.Usuarios", b =>
+                {
+                    b.HasOne("DLeon_Asociados_Web.Models.Roles", "Rol")
+                        .WithMany("Usuarios")
+                        .HasForeignKey("RolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Rol");
+                });
+
             modelBuilder.Entity("DLeon_Asociados_Web.Models.CategoriaPiezaProveedor", b =>
                 {
                     b.Navigation("Proveedores");
@@ -887,6 +989,11 @@ namespace DLeon_Asociados_Web.Migrations
             modelBuilder.Entity("DLeon_Asociados_Web.Models.Repuestos", b =>
                 {
                     b.Navigation("DetallesProveedores");
+                });
+
+            modelBuilder.Entity("DLeon_Asociados_Web.Models.Roles", b =>
+                {
+                    b.Navigation("Usuarios");
                 });
 
             modelBuilder.Entity("DLeon_Asociados_Web.Models.Vehiculos", b =>

@@ -24,6 +24,8 @@ public class Contexto : DbContext
 	public DbSet<ProveedorCategoriaPieza> ProveedoresCategoriasPiezas { get; set; }
 	public DbSet<RepuestoOfertaProveedor> RepuestosOfrecidosProveedor { get; set; }
 	public DbSet<ProveedorRepuesto> ProveedoresRepuestos { get; set; }
+	public DbSet<Roles> Roles { get; set; }
+	public DbSet<Usuarios> Usuarios { get; set; }
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
@@ -54,6 +56,31 @@ public class Contexto : DbContext
 			entity.Property(c => c.Correo).HasMaxLength(150).IsUnicode(false).IsRequired(false);
 			entity.Property(c => c.Direccion).HasMaxLength(250).IsUnicode(false).IsRequired(false);
 			entity.HasIndex(c => c.Documento).IsUnique().HasFilter("[Documento] IS NOT NULL AND [Existe] = 1");
+		});
+
+		modelBuilder.Entity<Roles>(entity =>
+		{
+			entity.HasKey(r => r.Id);
+			entity.Property(r => r.Existe).HasDefaultValue(true);
+			entity.Property(r => r.Nombre).HasMaxLength(60).IsRequired();
+			entity.Property(r => r.Descripcion).HasMaxLength(250);
+			entity.Property(r => r.Permisos).HasMaxLength(500).HasDefaultValue(string.Empty).IsRequired();
+			entity.HasIndex(r => r.Nombre).IsUnique().HasFilter("[Existe] = 1");
+		});
+
+		modelBuilder.Entity<Usuarios>(entity =>
+		{
+			entity.HasKey(u => u.Id);
+			entity.Property(u => u.Existe).HasDefaultValue(true);
+			entity.Property(u => u.Activo).HasDefaultValue(true);
+			entity.Property(u => u.Nombre).HasMaxLength(120).IsRequired();
+			entity.Property(u => u.Email).HasMaxLength(150).IsRequired();
+			entity.Property(u => u.PasswordHash).HasMaxLength(300).IsRequired();
+			entity.HasIndex(u => u.Email).IsUnique().HasFilter("[Existe] = 1");
+			entity.HasOne(u => u.Rol)
+				.WithMany(r => r.Usuarios)
+				.HasForeignKey(u => u.RolId)
+				.OnDelete(DeleteBehavior.Restrict);
 		});
 
 		modelBuilder.Entity<Seguros>(entity =>

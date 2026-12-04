@@ -1,0 +1,352 @@
+@page "/usuarios"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@using DLeon_Asociados_Web.Models
+@using DLeon_Asociados_Web.Services
+@using UsuarioModel = DLeon_Asociados_Web.Models.Usuarios
+@inject UsuariosServices UsuariosServices
+@inject RolesServices RolesServices
+@inject IJSRuntime JS
+@inject ILogger<Usuarios> Logger
+
+<PageTitle>Usuarios | D'Leon Asociados</PageTitle>
+
+<AdminLayout ActivePage="users">
+    <section class="pagina-usuarios">
+        <header class="encabezado">
+            <div>
+                <h1>Usuarios</h1>
+                <p class="subtitulo">Personas que pueden entrar al panel. Cada usuario ve solo los módulos de su rol.</p>
+            </div>
+            <button class="btn btn-primary" type="button" @onclick="AbrirNuevo" disabled="@(RolesDisponibles.Count == 0)">
+                <i class="cil-plus" aria-hidden="true"></i> Crear usuario
+            </button>
+        </header>
+
+        <div class="tarjeta">
+            <div class="barra">
+                <input type="search" class="form-control buscador" placeholder="Buscar por nombre, correo o rol..."
+                       aria-label="Buscar usuario" @bind="Busqueda" @bind:event="oninput" />
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Aviso))
+            {
+                <div class="alert alert-danger" role="alert">@Aviso</div>
+            }
+            @if (!Cargando && RolesDisponibles.Count == 0 && string.IsNullOrWhiteSpace(Aviso))
+            {
+                <div class="alert alert-warning" role="status">
+                    Primero crea al menos un rol en <a href="/roles">Roles</a> para poder asignarlo a los usuarios.
+                </div>
+            }
+
+            @if (Cargando)
+            {
+                <div class="estado" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Cargando usuarios...
+                </div>
+            }
+            else if (Filtrados.Count == 0)
+            {
+                <div class="estado">
+                    @(Lista.Count == 0 ? "Todavía no hay usuarios. Crea el primero con «Crear usuario»." : "No hay usuarios que coincidan con la búsqueda.")
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Correo</th>
+                                <th>Rol</th>
+                                <th>Estado</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var u in Filtrados)
+                            {
+                                <tr @key="u.Id">
+                                    <td class="fw-semibold">@u.Nombre</td>
+                                    <td>@u.Email</td>
+                                    <td>@(u.Rol?.Existe == true ? u.Rol.Nombre : "— (rol eliminado)")</td>
+                                    <td>
+                                        <span class="badge @(u.Activo ? "text-bg-success" : "text-bg-secondary")">@(u.Activo ? "Activo" : "Inactivo")</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <button class="btn btn-sm btn-outline-primary" type="button"
+                                                title="Editar usuario" aria-label="@($"Editar usuario {u.Nombre}")"
+                                                @onclick="() => AbrirEdicion(u)">
+                                            <i class="cil-pencil" aria-hidden="true"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                title="Eliminar usuario" aria-label="@($"Eliminar usuario {u.Nombre}")"
+                                                disabled="@(u.Id == UsuarioActualId)"
+                                                @onclick="() => Eliminar(u)">
+                                            <i class="cil-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+
+    @if (MostrarModal)
+    {
+        <div class="modal-backdrop fade show"></div>
+        <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-usuario">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content">
+                    <EditForm Model="Modelo" OnValidSubmit="Guardar">
+                        <DataAnnotationsValidator />
+                        <div class="modal-header">
+                            <h2 class="modal-title fs-5" id="titulo-modal-usuario">@(Modelo.Id == 0 ? "Crear usuario" : "Editar usuario")</h2>
+                            <button type="button" class="btn-close" aria-label="Cerrar" disabled="@Guardando" @onclick="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            @if (!string.IsNullOrWhiteSpace(ErrorGuardar))
+                            {
+                                <div class="alert alert-danger" role="alert">@ErrorGuardar</div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label" for="usuario-nombre">Nombre completo</label>
+                                <InputText id="usuario-nombre" class="form-control" @bind-Value="Modelo.Nombre" maxlength="120" autocomplete="off" />
+                                <ValidationMessage For="() => Modelo.Nombre" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="usuario-email">Correo electrónico</label>
+                                <InputText id="usuario-email" type="email" class="form-control" @bind-Value="Modelo.Email" maxlength="150" autocomplete="off" />
+                                <ValidationMessage For="() => Modelo.Email" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="usuario-rol">Rol</label>
+                                <InputSelect id="usuario-rol" class="form-select" @bind-Value="Modelo.RolId">
+                                    <option value="0">Selecciona un rol</option>
+                                    @foreach (var rol in RolesDisponibles)
+                                    {
+                                        <option value="@rol.Id">@rol.Nombre</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Modelo.RolId" />
+                                @{ var rolSel = RolesDisponibles.FirstOrDefault(r => r.Id == Modelo.RolId); }
+                                @if (rolSel is not null)
+                                {
+                                    <div class="form-text">Tendrá acceso a: @string.Join(", ", rolSel.ListaPermisos.Select(ModulosSistema.NombreDe)).</div>
+                                }
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="usuario-contrasena">
+                                    @(Modelo.Id == 0 ? "Contraseña" : "Nueva contraseña (déjala vacía para no cambiarla)")
+                                </label>
+                                <input id="usuario-contrasena" type="password" class="form-control" autocomplete="new-password"
+                                       maxlength="200" @bind="Contrasena" />
+                                <div class="form-text">Mínimo @UsuariosServices.LargoMinimoContrasena caracteres, con letras y números.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="usuario-confirmar">Confirmar contraseña</label>
+                                <input id="usuario-confirmar" type="password" class="form-control" autocomplete="new-password"
+                                       maxlength="200" @bind="Confirmacion" />
+                            </div>
+                            <label class="d-flex gap-2 align-items-center">
+                                <InputCheckbox @bind-Value="Modelo.Activo" disabled="@(Modelo.Id == UsuarioActualId)" />
+                                Usuario activo (puede iniciar sesión)
+                            </label>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@Guardando" @onclick="Cerrar">Cancelar</button>
+                            <button type="submit" class="btn btn-primary" disabled="@Guardando">
+                                @if (Guardando)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                    <span>Guardando...</span>
+                                }
+                                else
+                                {
+                                    <span>Guardar usuario</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    }
+</AdminLayout>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? EstadoAutenticacion { get; set; }
+
+    private List<UsuarioModel> Lista = [];
+    private List<DLeon_Asociados_Web.Models.Roles> RolesDisponibles = [];
+    private string Busqueda = string.Empty;
+    private bool Cargando = true;
+    private string? Aviso;
+    private int? UsuarioActualId;
+
+    private bool MostrarModal;
+    private bool Guardando;
+    private string? ErrorGuardar;
+    private UsuarioModel Modelo = new();
+    private string? Contrasena;
+    private string? Confirmacion;
+
+    private List<UsuarioModel> Filtrados
+    {
+        get
+        {
+            var q = Busqueda.Trim();
+            return q.Length == 0
+                ? Lista
+                : Lista.Where(u => u.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase)
+                                || u.Email.Contains(q, StringComparison.OrdinalIgnoreCase)
+                                || (u.Rol?.Nombre.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
+                       .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EstadoAutenticacion is not null)
+        {
+            var estado = await EstadoAutenticacion;
+            if (int.TryParse(estado.User.FindFirstValue(AdminAuthService.ClaimUsuarioId), out var id))
+            {
+                UsuarioActualId = id;
+            }
+        }
+
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        Cargando = true;
+        Aviso = null;
+        try
+        {
+            Lista = await UsuariosServices.ObtenerTodos();
+            RolesDisponibles = await RolesServices.ObtenerTodos();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron cargar los usuarios.");
+            Aviso = "No se pudieron cargar los usuarios. Verifica que la base de datos tenga la tabla Usuarios (migración AgregarUsuarios).";
+        }
+        finally
+        {
+            Cargando = false;
+        }
+    }
+
+    private void AbrirNuevo()
+    {
+        Modelo = new UsuarioModel { Activo = true };
+        Contrasena = Confirmacion = null;
+        ErrorGuardar = null;
+        MostrarModal = true;
+    }
+
+    private void AbrirEdicion(UsuarioModel u)
+    {
+        Modelo = new UsuarioModel { Id = u.Id, Nombre = u.Nombre, Email = u.Email, RolId = u.RolId, Activo = u.Activo };
+        Contrasena = Confirmacion = null;
+        ErrorGuardar = null;
+        MostrarModal = true;
+    }
+
+    private void Cerrar()
+    {
+        if (!Guardando)
+        {
+            MostrarModal = false;
+            Contrasena = Confirmacion = null;
+        }
+    }
+
+    private async Task Guardar()
+    {
+        if (Guardando)
+        {
+            return;
+        }
+
+        if (Modelo.Id == 0 && string.IsNullOrEmpty(Contrasena))
+        {
+            ErrorGuardar = "Escribe una contraseña para el nuevo usuario.";
+            return;
+        }
+
+        if (!string.Equals(Contrasena ?? string.Empty, Confirmacion ?? string.Empty, StringComparison.Ordinal))
+        {
+            ErrorGuardar = "Las contraseñas no coinciden.";
+            return;
+        }
+
+        if (Modelo.Id != 0 && Modelo.Id == UsuarioActualId)
+        {
+            Modelo.Activo = true; // nadie puede desactivarse a sí mismo
+        }
+
+        Guardando = true;
+        ErrorGuardar = null;
+        try
+        {
+            if (Modelo.Id == 0)
+            {
+                await UsuariosServices.Crear(Modelo, Contrasena);
+            }
+            else if (!await UsuariosServices.Actualizar(Modelo, Contrasena))
+            {
+                ErrorGuardar = "El usuario ya no existe o fue eliminado.";
+                return;
+            }
+
+            MostrarModal = false;
+            Contrasena = Confirmacion = null;
+            await Cargar();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorGuardar = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo guardar el usuario {UsuarioId}.", Modelo.Id);
+            ErrorGuardar = "No se pudo guardar el usuario. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+
+    private async Task Eliminar(UsuarioModel u)
+    {
+        if (u.Id == UsuarioActualId)
+        {
+            return;
+        }
+
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar al usuario \"{u.Nombre}\"? Ya no podrá iniciar sesión."))
+        {
+            return;
+        }
+
+        try
+        {
+            await UsuariosServices.Eliminar(u.Id);
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo eliminar el usuario {UsuarioId}.", u.Id);
+            Aviso = "No se pudo eliminar el usuario. Inténtalo de nuevo.";
+        }
+    }
+}

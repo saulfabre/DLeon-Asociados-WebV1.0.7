@@ -1,5 +1,7 @@
 @page "/Repuestos/Importar"
 @rendermode InteractiveServer
+@using DLeon_Asociados_Web.Services
+@inject RepuestosServices RepuestosServices
 
 <PageTitle>Importar repuestos | D'Leon Asociados</PageTitle>
 
@@ -21,18 +23,74 @@
                     <i class="cil-cloud-upload"></i>
                 </div>
                 <h2>Selecciona un archivo CSV</h2>
-                <p>El archivo debe incluir los datos del catálogo de repuestos.</p>
+                <p>
+                    Encabezados: <strong>nombre, marca, tipo, tamano, disponibles, precio, proveedor</strong>.
+                    Tamaño y proveedor son opcionales.
+                </p>
 
                 <div class="admin-form-field">
                     <label for="parts-file">Archivo CSV*</label>
-                    <input id="parts-file" type="file" accept=".csv,text/csv" required />
+                    <InputFile id="parts-file" class="form-control" accept=".csv,text/csv" OnChange="SeleccionarArchivo" />
                 </div>
+
+                @if (!string.IsNullOrWhiteSpace(Mensaje))
+                {
+                    <div class="alert @(ErrorImportacion ? "alert-danger" : "alert-success")" role="alert">@Mensaje</div>
+                }
 
                 <div class="admin-form-actions">
                     <a class="admin-form-cancel" href="/Repuestos">Cancelar</a>
-                    <button class="admin-form-save" type="button">Importar archivo</button>
+                    <button class="admin-form-save" type="button" @onclick="ImportarArchivo"
+                            disabled="@(Archivo is null || Importando)">
+                        @(Importando ? "Importando..." : "Importar archivo")
+                    </button>
                 </div>
             </form>
         </main>
     </section>
 </AdminLayout>
+
+@code {
+    private IBrowserFile? Archivo;
+    private bool Importando;
+    private bool ErrorImportacion;
+    private string? Mensaje;
+
+    private void SeleccionarArchivo(InputFileChangeEventArgs args)
+    {
+        Archivo = args.File;
+        ErrorImportacion = false;
+        Mensaje = null;
+    }
+
+    private async Task ImportarArchivo()
+    {
+        if (Archivo is null)
+        {
+            Mensaje = "Selecciona un archivo CSV.";
+            ErrorImportacion = true;
+            return;
+        }
+
+        Importando = true;
+        ErrorImportacion = false;
+        Mensaje = null;
+
+        try
+        {
+            await using var flujo = Archivo.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var (importados, omitidos) = await RepuestosServices.ImportarCsv(flujo);
+            Mensaje = $"Importación completada: {importados} repuesto(s) registrado(s)" +
+                      (omitidos > 0 ? $" y {omitidos} fila(s) omitida(s)." : ".");
+        }
+        catch (Exception exception)
+        {
+            Mensaje = $"No fue posible importar el archivo. {exception.Message}";
+            ErrorImportacion = true;
+        }
+        finally
+        {
+            Importando = false;
+        }
+    }
+}

@@ -1,0 +1,313 @@
+@page "/roles"
+@rendermode InteractiveServer
+@using DLeon_Asociados_Web.Models
+@using DLeon_Asociados_Web.Services
+@using RolModel = DLeon_Asociados_Web.Models.Roles
+@inject RolesServices RolesServices
+@inject IJSRuntime JS
+@inject ILogger<Roles> Logger
+
+<PageTitle>Roles | D'Leon Asociados</PageTitle>
+
+<AdminLayout ActivePage="roles">
+    <section class="pagina-roles">
+        <header class="encabezado">
+            <div>
+                <h1>Roles</h1>
+                <p class="subtitulo">Define los roles del sistema y a qué módulos puede entrar cada uno.</p>
+            </div>
+            <button class="btn btn-primary" type="button" @onclick="AbrirNuevo">
+                <i class="cil-plus" aria-hidden="true"></i> Crear rol
+            </button>
+        </header>
+
+        <div class="tarjeta">
+            <div class="barra">
+                <input type="search" class="form-control buscador" placeholder="Buscar rol..."
+                       aria-label="Buscar rol" @bind="Busqueda" @bind:event="oninput" />
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(ErrorCarga))
+            {
+                <div class="alert alert-danger" role="alert">@ErrorCarga</div>
+            }
+
+            @if (Cargando)
+            {
+                <div class="estado" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Cargando roles...
+                </div>
+            }
+            else if (RolesFiltrados.Count == 0)
+            {
+                <div class="estado">
+                    @(Lista.Count == 0 ? "Todavía no hay roles. Crea el primero con «Crear rol»." : "No hay roles que coincidan con la búsqueda.")
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Rol</th>
+                                <th>Módulos con acceso</th>
+                                <th>Creado</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rol in RolesFiltrados)
+                            {
+                                <tr @key="rol.Id">
+                                    <td>
+                                        <span class="fw-semibold d-block">@rol.Nombre</span>
+                                        @if (!string.IsNullOrWhiteSpace(rol.Descripcion))
+                                        {
+                                            <span class="descripcion">@rol.Descripcion</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="permisos">
+                                            @foreach (var clave in rol.ListaPermisos)
+                                            {
+                                                <span class="badge text-bg-light">@ModulosSistema.NombreDe(clave)</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="text-nowrap">@rol.FechaCreacion.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                    <td class="text-end text-nowrap">
+                                        <button class="btn btn-sm btn-outline-primary" type="button"
+                                                title="Editar rol" aria-label="@($"Editar rol {rol.Nombre}")"
+                                                @onclick="() => AbrirEdicion(rol)">
+                                            <i class="cil-pencil" aria-hidden="true"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                title="Eliminar rol" aria-label="@($"Eliminar rol {rol.Nombre}")"
+                                                @onclick="() => Eliminar(rol)">
+                                            <i class="cil-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+
+    @if (MostrarModal)
+    {
+        <div class="modal-backdrop fade show"></div>
+        <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-rol">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content">
+                    <EditForm Model="Modelo" OnValidSubmit="Guardar">
+                        <DataAnnotationsValidator />
+                        <div class="modal-header">
+                            <h2 class="modal-title fs-5" id="titulo-modal-rol">@(Modelo.Id == 0 ? "Crear rol" : "Editar rol")</h2>
+                            <button type="button" class="btn-close" aria-label="Cerrar" disabled="@Guardando" @onclick="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            @if (!string.IsNullOrWhiteSpace(ErrorGuardar))
+                            {
+                                <div class="alert alert-danger" role="alert">@ErrorGuardar</div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label" for="rol-nombre">Nombre del rol</label>
+                                <InputText id="rol-nombre" class="form-control" @bind-Value="Modelo.Nombre" maxlength="60"
+                                           placeholder="Ej.: Vendedor" />
+                                <ValidationMessage For="() => Modelo.Nombre" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="rol-descripcion">Descripción (opcional)</label>
+                                <InputTextArea id="rol-descripcion" class="form-control" rows="2" maxlength="250"
+                                               @bind-Value="Modelo.Descripcion" placeholder="¿Qué hace este rol?" />
+                                <ValidationMessage For="() => Modelo.Descripcion" />
+                            </div>
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="form-label mb-0" id="rol-modulos">Módulos con acceso</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="AlternarTodos">
+                                        @(PermisosSeleccionados.Count == ModulosSistema.Todos.Count ? "Quitar todos" : "Marcar todos")
+                                    </button>
+                                </div>
+                                <div class="border rounded p-2 modulos" role="group" aria-labelledby="rol-modulos">
+                                    @foreach (var modulo in ModulosSistema.Todos)
+                                    {
+                                        <label @key="modulo.Clave" class="d-flex gap-2 py-1">
+                                            <input type="checkbox" checked="@PermisosSeleccionados.Contains(modulo.Clave)"
+                                                   @onchange="e => CambiarPermiso(modulo.Clave, e.Value is true)" />
+                                            @modulo.Nombre
+                                        </label>
+                                    }
+                                </div>
+                                <div class="form-text">Marca al menos un módulo.</div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" disabled="@Guardando" @onclick="Cerrar">Cancelar</button>
+                            <button type="submit" class="btn btn-primary" disabled="@Guardando">
+                                @if (Guardando)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                    <span>Guardando...</span>
+                                }
+                                else
+                                {
+                                    <span>Guardar rol</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    }
+</AdminLayout>
+
+@code {
+    private List<RolModel> Lista = [];
+    private string Busqueda = string.Empty;
+    private bool Cargando = true;
+    private string? ErrorCarga;
+
+    private bool MostrarModal;
+    private bool Guardando;
+    private string? ErrorGuardar;
+    private RolModel Modelo = new();
+    private HashSet<string> PermisosSeleccionados = [];
+
+    private List<RolModel> RolesFiltrados => string.IsNullOrWhiteSpace(Busqueda)
+        ? Lista
+        : Lista.Where(r => r.Nombre.Contains(Busqueda.Trim(), StringComparison.OrdinalIgnoreCase)
+                        || (r.Descripcion?.Contains(Busqueda.Trim(), StringComparison.OrdinalIgnoreCase) ?? false))
+               .ToList();
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        Cargando = true;
+        ErrorCarga = null;
+        try
+        {
+            Lista = await RolesServices.ObtenerTodos();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron cargar los roles.");
+            ErrorCarga = "No se pudieron cargar los roles. Verifica que la base de datos tenga la tabla Roles (migración AgregarRoles).";
+        }
+        finally
+        {
+            Cargando = false;
+        }
+    }
+
+    private void AbrirNuevo()
+    {
+        Modelo = new RolModel();
+        PermisosSeleccionados = [];
+        ErrorGuardar = null;
+        MostrarModal = true;
+    }
+
+    private void AbrirEdicion(RolModel rol)
+    {
+        Modelo = new RolModel { Id = rol.Id, Nombre = rol.Nombre, Descripcion = rol.Descripcion, Permisos = rol.Permisos };
+        PermisosSeleccionados = rol.ListaPermisos.ToHashSet();
+        ErrorGuardar = null;
+        MostrarModal = true;
+    }
+
+    private void Cerrar()
+    {
+        if (!Guardando)
+        {
+            MostrarModal = false;
+        }
+    }
+
+    private void CambiarPermiso(string clave, bool marcado)
+    {
+        if (marcado) PermisosSeleccionados.Add(clave);
+        else PermisosSeleccionados.Remove(clave);
+    }
+
+    private void AlternarTodos()
+    {
+        PermisosSeleccionados = PermisosSeleccionados.Count == ModulosSistema.Todos.Count
+            ? []
+            : ModulosSistema.Todos.Select(m => m.Clave).ToHashSet();
+    }
+
+    private async Task Guardar()
+    {
+        if (Guardando)
+        {
+            return;
+        }
+
+        if (PermisosSeleccionados.Count == 0)
+        {
+            ErrorGuardar = "Selecciona al menos un módulo para el rol.";
+            return;
+        }
+
+        Guardando = true;
+        ErrorGuardar = null;
+        try
+        {
+            if (Modelo.Id == 0)
+            {
+                await RolesServices.Crear(Modelo, PermisosSeleccionados);
+            }
+            else if (!await RolesServices.Actualizar(Modelo, PermisosSeleccionados))
+            {
+                ErrorGuardar = "El rol ya no existe o fue eliminado.";
+                return;
+            }
+
+            MostrarModal = false;
+            await Cargar();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorGuardar = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo guardar el rol {RolId}.", Modelo.Id);
+            ErrorGuardar = "No se pudo guardar el rol. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            Guardando = false;
+        }
+    }
+
+    private async Task Eliminar(RolModel rol)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar el rol \"{rol.Nombre}\"?"))
+        {
+            return;
+        }
+
+        try
+        {
+            await RolesServices.Eliminar(rol.Id);
+            await Cargar();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorCarga = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo eliminar el rol {RolId}.", rol.Id);
+            ErrorCarga = "No se pudo eliminar el rol. Inténtalo de nuevo.";
+        }
+    }
+}

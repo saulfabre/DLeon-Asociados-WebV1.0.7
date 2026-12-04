@@ -1,12 +1,350 @@
 @page "/dashboard"
-
 @rendermode InteractiveServer
+@using DLeon_Asociados_Web.Context
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<Contexto> DbFactory
+@inject ILogger<Dashboard> Logger
 
 <PageTitle>Panel de control | D'Leon Asociados</PageTitle>
 <AdminLayout ActivePage="dashboard">
-    <section class="dashboard-content">
-        <header class="header-dashboard">
-            <h1>Panel de control</h1>
+    <section class="dashboard content">
+        <header class="mb-4">
+            <h1 class="h3 mb-1">Panel de control</h1>
+            <p class="text-body-secondary mb-0">Resumen general del inventario, clientes y pólizas.</p>
         </header>
+
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        else if (Datos is null)
+        {
+            <div class="d-flex align-items-center gap-2 text-body-secondary">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>Cargando resumen...</span>
+            </div>
+        }
+        else
+        {
+            <div class="stats">
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <p class="stat-title">Vehículos en inventario</p>
+                        <span class="stat-icon"><i class="cil-car-alt" aria-hidden="true"></i></span>
+                    </div>
+                    <p class="stat-value">@Datos.VehiculosTotal</p>
+                    <p class="stat-change up">@Datos.VehiculosDisponibles <span>disponibles · @Datos.VehiculosReservados reservados · @Datos.VehiculosVendidos vendidos</span></p>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <p class="stat-title">Clientes</p>
+                        <span class="stat-icon"><i class="cil-people" aria-hidden="true"></i></span>
+                    </div>
+                    <p class="stat-value">@Datos.Clientes</p>
+                    <p class="stat-change"><span>registrados</span></p>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <p class="stat-title">Repuestos</p>
+                        <span class="stat-icon"><i class="cil-basket" aria-hidden="true"></i></span>
+                    </div>
+                    <p class="stat-value">@Datos.Repuestos</p>
+                    <p class="stat-change @(Datos.RepuestosStockBajo > 0 ? "down" : "up")">@Datos.RepuestosStockBajo <span>con stock bajo (≤ @StockBajo)</span></p>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <p class="stat-title">Proveedores activos</p>
+                        <span class="stat-icon"><i class="cil-briefcase" aria-hidden="true"></i></span>
+                    </div>
+                    <p class="stat-value">@Datos.ProveedoresActivos</p>
+                    <p class="stat-change"><span>de @Datos.ProveedoresTotal registrados</span></p>
+                </article>
+            </div>
+
+            <div class="charts">
+                <article class="card">
+                    <h2 class="card-title">Stock de repuestos por pieza</h2>
+                    <p class="card-subtitle">Unidades disponibles, de mayor a menor (top @MaxBarras).</p>
+                    @if (Datos.StockPorPieza.Count == 0)
+                    {
+                        <p class="card-subtitle mt-3">No hay repuestos registrados.</p>
+                    }
+                    else
+                    {
+                        var maxStock = Math.Max(1, Datos.StockPorPieza.Max(x => x.Valor));
+                        <ul class="bar-list" aria-label="Stock de repuestos por pieza">
+                            @foreach (var item in Datos.StockPorPieza)
+                            {
+                                var ancho = Math.Max(1.5, item.Valor * 100.0 / maxStock);
+                                <li class="bar-row" title="@($"{item.Nombre}: {item.Valor:N0} unidades")">
+                                    <span class="bar-name">@item.Nombre</span>
+                                    <span class="bar-track" aria-hidden="true">
+                                        <span class="bar-fill" style="width:@(ancho.ToString("0.##", Inv))%"></span>
+                                    </span>
+                                    <span class="bar-value">@item.Valor.ToString("N0")</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </article>
+
+                <article class="card">
+                    <h2 class="card-title">Vehículos por tipo</h2>
+                    <p class="card-subtitle">Distribución del inventario actual.</p>
+                    @if (Datos.VehiculosPorTipo.Count == 0)
+                    {
+                        <p class="card-subtitle mt-3">No hay vehículos registrados.</p>
+                    }
+                    else
+                    {
+                        var total = Datos.VehiculosPorTipo.Sum(x => x.Valor);
+                        var desplazamiento = 0.0;
+                        <div class="donut-wrap">
+                            <svg class="donut" viewBox="0 0 160 160" role="img" aria-label="Vehículos por tipo">
+                                <circle cx="80" cy="80" r="@RadioDonut.ToString(Inv)" fill="none" stroke="#f1f3f6" stroke-width="22" />
+                                @for (var i = 0; i < Datos.VehiculosPorTipo.Count; i++)
+                                {
+                                    var item = Datos.VehiculosPorTipo[i];
+                                    var largo = item.Valor * Circunferencia / total;
+                                    var hueco = Datos.VehiculosPorTipo.Count > 1 ? Math.Min(2, largo / 2) : 0;
+                                    <circle cx="80" cy="80" r="@RadioDonut.ToString(Inv)" fill="none"
+                                            stroke="@Colores[i % Colores.Length]" stroke-width="22"
+                                            stroke-dasharray="@($"{(largo - hueco).ToString("0.###", Inv)} {(Circunferencia - largo + hueco).ToString("0.###", Inv)}")"
+                                            stroke-dashoffset="@((-desplazamiento).ToString("0.###", Inv))"
+                                            transform="rotate(-90 80 80)">
+                                        <title>@($"{item.Nombre}: {item.Valor} ({item.Valor * 100.0 / total:0}%)")</title>
+                                    </circle>
+                                    desplazamiento += largo;
+                                }
+                                <text x="80" y="78" text-anchor="middle" class="donut-total">@total</text>
+                                <text x="80" y="96" text-anchor="middle" class="donut-label">vehículos</text>
+                            </svg>
+                            <ul class="donut-legend">
+                                @for (var i = 0; i < Datos.VehiculosPorTipo.Count; i++)
+                                {
+                                    var item = Datos.VehiculosPorTipo[i];
+                                    <li>
+                                        <span class="swatch" style="background:@Colores[i % Colores.Length]"></span>
+                                        <span class="legend-name">@item.Nombre</span>
+                                        <span class="legend-value">@item.Valor · @((item.Valor * 100.0 / total).ToString("0"))%</span>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </article>
+            </div>
+
+            <div class="middle">
+                <article class="card">
+                    <h2 class="card-title">Valor del inventario disponible</h2>
+                    <p class="card-subtitle">Suma del precio de los vehículos disponibles y del stock de repuestos.</p>
+                    <div class="row g-3 mt-2">
+                        <div class="col-sm-6">
+                            <p class="stat-title">Vehículos</p>
+                            <p class="stat-value fs-3">@Datos.ValorVehiculos.ToString("C")</p>
+                        </div>
+                        <div class="col-sm-6">
+                            <p class="stat-title">Repuestos</p>
+                            <p class="stat-value fs-3">@Datos.ValorRepuestos.ToString("C")</p>
+                        </div>
+                    </div>
+
+                    <h3 class="card-title mt-3">Últimos vehículos agregados</h3>
+                    @if (Datos.UltimosVehiculos.Count == 0)
+                    {
+                        <p class="card-subtitle">Todavía no hay vehículos registrados.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr><th>Vehículo</th><th>Año</th><th>Estado</th><th class="text-end">Precio</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var v in Datos.UltimosVehiculos)
+                                    {
+                                        <tr @key="v.Id">
+                                            <td>@v.Marca @v.Modelo</td>
+                                            <td>@v.Anio</td>
+                                            <td><span class="badge @ClaseEstado(v.Estado)">@v.Estado</span></td>
+                                            <td class="text-end">@v.Precio.ToString("C")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </article>
+
+                <article class="card">
+                    <h2 class="card-title">Alertas</h2>
+                    <p class="card-subtitle">Pólizas y garantías que requieren atención.</p>
+                    <ul class="activity-list">
+                        <li class="activity-item">
+                            <span class="dot orange"></span>
+                            <div>
+                                <p class="activity-text">@Datos.SegurosPorVencer seguros expiran en 30 días</p>
+                                <p class="activity-meta">@Datos.SegurosVencidos vencidos · @Datos.SegurosTotal en total</p>
+                            </div>
+                        </li>
+                        <li class="activity-item">
+                            <span class="dot orange"></span>
+                            <div>
+                                <p class="activity-text">@Datos.GarantiasPorVencer garantías expiran en 30 días</p>
+                                <p class="activity-meta">@Datos.GarantiasVencidas vencidas · @Datos.GarantiasTotal en total</p>
+                            </div>
+                        </li>
+                        <li class="activity-item">
+                            <span class="dot @(Datos.RepuestosAgotados > 0 ? "red" : "green")"></span>
+                            <div>
+                                <p class="activity-text">@Datos.RepuestosAgotados repuestos agotados</p>
+                                <p class="activity-meta">@Datos.RepuestosStockBajo con @StockBajo unidades o menos</p>
+                            </div>
+                        </li>
+                    </ul>
+                </article>
+            </div>
+
+            <h2 class="quick-title">Accesos rápidos</h2>
+            <div class="quick-list">
+                <a class="quick-card" href="/vehiculo/agregar">
+                    <span class="quick-icon blue-bg"><i class="cil-car-alt" aria-hidden="true"></i></span>
+                    <span class="quick-info"><span class="quick-name d-block">Agregar vehículo</span><span class="quick-text d-block">Registrar una nueva unidad</span></span>
+                    <span class="quick-arrow" aria-hidden="true">›</span>
+                </a>
+                <a class="quick-card" href="/Repuestos">
+                    <span class="quick-icon green-bg"><i class="cil-basket" aria-hidden="true"></i></span>
+                    <span class="quick-info"><span class="quick-name d-block">Repuestos</span><span class="quick-text d-block">Inventario de piezas</span></span>
+                    <span class="quick-arrow" aria-hidden="true">›</span>
+                </a>
+                <a class="quick-card" href="/Seguros">
+                    <span class="quick-icon yellow-bg"><i class="cil-shield-alt" aria-hidden="true"></i></span>
+                    <span class="quick-info"><span class="quick-name d-block">Seguros</span><span class="quick-text d-block">Pólizas y vencimientos</span></span>
+                    <span class="quick-arrow" aria-hidden="true">›</span>
+                </a>
+            </div>
+        }
     </section>
 </AdminLayout>
+
+@code {
+    private const int StockBajo = 5;
+    private const int MaxBarras = 8;
+    private const int MaxSectores = 6;
+    private const double RadioDonut = 58;
+    private static readonly double Circunferencia = 2 * Math.PI * RadioDonut;
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    // Paleta categórica validada (orden fijo; nunca se recicla dentro de un mismo gráfico).
+    private static readonly string[] Colores = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+    private ResumenDashboard? Datos;
+    private string? Error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var hoy = DateTime.Today;
+            var limite = hoy.AddDays(30);
+
+            var vehiculos = db.Vehiculos.AsNoTracking().Where(v => v.Existe);
+            var repuestos = db.Repuestos.AsNoTracking().Where(r => r.Existe);
+            var seguros = db.Seguros.AsNoTracking().Where(s => s.Existe);
+            var garantias = db.Garantias.AsNoTracking().Where(g => g.Existe);
+            var proveedores = db.Proveedores.AsNoTracking().Where(p => p.Existe);
+
+            var r = new ResumenDashboard
+            {
+                VehiculosTotal = await vehiculos.CountAsync(),
+                VehiculosDisponibles = await vehiculos.CountAsync(v => v.Estado == "Disponible"),
+                VehiculosReservados = await vehiculos.CountAsync(v => v.Estado == "Reservado"),
+                VehiculosVendidos = await vehiculos.CountAsync(v => v.Estado == "Vendido"),
+                ValorVehiculos = await vehiculos.Where(v => v.Estado == "Disponible").SumAsync(v => (decimal?)v.Precio) ?? 0,
+                Clientes = await db.Clientes.AsNoTracking().CountAsync(c => c.Existe),
+                Repuestos = await repuestos.CountAsync(),
+                RepuestosStockBajo = await repuestos.CountAsync(x => x.Disponibles <= StockBajo),
+                RepuestosAgotados = await repuestos.CountAsync(x => x.Disponibles <= 0),
+                ValorRepuestos = await repuestos.SumAsync(x => (decimal?)(x.PrecioUnitario * x.Disponibles)) ?? 0,
+                ProveedoresTotal = await proveedores.CountAsync(),
+                ProveedoresActivos = await proveedores.CountAsync(p => p.Estado == "Activo"),
+                SegurosTotal = await seguros.CountAsync(),
+                SegurosVencidos = await seguros.CountAsync(s => s.FechaExpiracion < hoy),
+                SegurosPorVencer = await seguros.CountAsync(s => s.FechaExpiracion >= hoy && s.FechaExpiracion <= limite),
+                GarantiasTotal = await garantias.CountAsync(),
+                GarantiasVencidas = await garantias.CountAsync(g => g.FechaExpiracion < hoy),
+                GarantiasPorVencer = await garantias.CountAsync(g => g.FechaExpiracion >= hoy && g.FechaExpiracion <= limite),
+                UltimosVehiculos = await vehiculos
+                    .OrderByDescending(v => v.FechaCreacion).ThenByDescending(v => v.Id)
+                    .Take(5)
+                    .Select(v => new VehiculoResumen(v.Id, v.Marca, v.Modelo, v.Anio, v.Estado, v.Precio))
+                    .ToListAsync(),
+                StockPorPieza = await repuestos
+                    .OrderByDescending(x => x.Disponibles).ThenBy(x => x.Nombre)
+                    .Take(MaxBarras)
+                    .Select(x => new Serie(x.Nombre, x.Disponibles))
+                    .ToListAsync()
+            };
+
+            var porTipo = await vehiculos
+                .GroupBy(v => v.Tipo)
+                .Select(g => new Serie(g.Key, g.Count()))
+                .ToListAsync();
+            porTipo = porTipo
+                .Select(x => x with { Nombre = string.IsNullOrWhiteSpace(x.Nombre) ? "Sin tipo" : x.Nombre.Trim() })
+                .OrderByDescending(x => x.Valor).ThenBy(x => x.Nombre)
+                .ToList();
+            if (porTipo.Count > MaxSectores)
+            {
+                // Lo que no cabe se agrupa en "Otros" para no pasar de 6 colores.
+                var otros = porTipo.Skip(MaxSectores - 1).Sum(x => x.Valor);
+                porTipo = [.. porTipo.Take(MaxSectores - 1), new Serie("Otros", otros)];
+            }
+            r.VehiculosPorTipo = porTipo;
+            Datos = r;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo cargar el resumen del panel de control.");
+            Error = "No se pudo cargar el resumen. Inténtalo de nuevo más tarde.";
+        }
+    }
+
+    private static string ClaseEstado(string estado) => estado switch
+    {
+        "Disponible" => "text-bg-success",
+        "Reservado" => "text-bg-warning",
+        "Vendido" => "text-bg-secondary",
+        _ => "text-bg-light"
+    };
+
+    private sealed record Serie(string Nombre, int Valor);
+
+    private sealed record VehiculoResumen(int Id, string Marca, string Modelo, int Anio, string Estado, decimal Precio);
+
+    private sealed class ResumenDashboard
+    {
+        public int VehiculosTotal { get; init; }
+        public int VehiculosDisponibles { get; init; }
+        public int VehiculosReservados { get; init; }
+        public int VehiculosVendidos { get; init; }
+        public decimal ValorVehiculos { get; init; }
+        public int Clientes { get; init; }
+        public int Repuestos { get; init; }
+        public int RepuestosStockBajo { get; init; }
+        public int RepuestosAgotados { get; init; }
+        public decimal ValorRepuestos { get; init; }
+        public int ProveedoresTotal { get; init; }
+        public int ProveedoresActivos { get; init; }
+        public int SegurosTotal { get; init; }
+        public int SegurosVencidos { get; init; }
+        public int SegurosPorVencer { get; init; }
+        public int GarantiasTotal { get; init; }
+        public int GarantiasVencidas { get; init; }
+        public int GarantiasPorVencer { get; init; }
+        public List<VehiculoResumen> UltimosVehiculos { get; init; } = [];
+        public List<Serie> StockPorPieza { get; init; } = [];
+        public List<Serie> VehiculosPorTipo { get; set; } = [];
+    }
+}

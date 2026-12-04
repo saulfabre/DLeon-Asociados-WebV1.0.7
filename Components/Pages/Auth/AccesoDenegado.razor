@@ -1,0 +1,15 @@
+@page "/acceso-denegado"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+<PageTitle>Acceso denegado | D'Leon Asociados</PageTitle>
+
+<AdminLayout>
+    <section style="padding:48px 24px;max-width:560px">
+        <h1 class="h4 fw-bold mb-2">No tienes acceso a esta sección</h1>
+        <p class="text-body-secondary mb-4">
+            Tu rol no incluye permiso para este módulo. Si lo necesitas, pide al administrador que lo agregue a tu rol.
+        </p>
+        <p class="text-body-secondary">Usa el menú de la izquierda para ir a las secciones que sí tienes habilitadas.</p>
+    </section>
+</AdminLayout>

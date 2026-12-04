@@ -38,48 +38,12 @@
                             </div>
                             <div class="col-sm-6">
                                 <label class="form-label" for="repuesto-marca">Marca</label>
-                                @if (MarcasProveedor.Count > 0)
-                                {
-                                    <InputSelect id="repuesto-marca" class="form-select" @bind-Value="Modelo.Marca">
-                                        <option value="">Selecciona una marca</option>
-                                        @foreach (var marca in MarcasProveedor)
-                                        {
-                                            <option value="@marca">@marca</option>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(Modelo.Marca) && !MarcasProveedor.Contains(Modelo.Marca, StringComparer.OrdinalIgnoreCase))
-                                        {
-                                            <option value="@Modelo.Marca">@Modelo.Marca (actual)</option>
-                                        }
-                                    </InputSelect>
-                                }
-                                else
-                                {
-                                    <InputText id="repuesto-marca" class="form-control" @bind-Value="Modelo.Marca" maxlength="80" />
-                                }
+                                <InputText id="repuesto-marca" class="form-control" @bind-Value="Modelo.Marca" maxlength="80" />
                                 <ValidationMessage For="() => Modelo.Marca" />
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label" for="repuesto-tipo">
-                                    @(CategoriasProveedor.Count > 0 ? "Pieza o categoría que ofrece" : "Tipo")
-                                </label>
-                                @if (CategoriasProveedor.Count > 0)
-                                {
-                                    <InputSelect id="repuesto-tipo" class="form-select" @bind-Value="Modelo.Tipo">
-                                        <option value="">Selecciona una categoría ofrecida</option>
-                                        @foreach (var categoria in CategoriasProveedor)
-                                        {
-                                            <option value="@categoria">@categoria</option>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(Modelo.Tipo) && !CategoriasProveedor.Contains(Modelo.Tipo, StringComparer.OrdinalIgnoreCase))
-                                        {
-                                            <option value="@Modelo.Tipo">@Modelo.Tipo (actual)</option>
-                                        }
-                                    </InputSelect>
-                                }
-                                else
-                                {
-                                    <InputText id="repuesto-tipo" class="form-control" @bind-Value="Modelo.Tipo" maxlength="80" />
-                                }
+                                <label class="form-label" for="repuesto-tipo">Tipo</label>
+                                <InputText id="repuesto-tipo" class="form-control" @bind-Value="Modelo.Tipo" maxlength="80" />
                                 <ValidationMessage For="() => Modelo.Tipo" />
                             </div>
                             <div class="col-sm-6">
@@ -98,84 +62,25 @@
                                 <ValidationMessage For="() => Modelo.PrecioUnitario" />
                             </div>
                             <div class="col-12">
-                                <label class="form-label" for="repuesto-proveedor">Proveedor</label>
-                                <InputSelect id="repuesto-proveedor" class="form-select"
-                                             @bind-Value="Modelo.ProveedorId"
-                                             @bind-Value:after="ProveedorSeleccionadoCambiado">
-                                    <option value="">Selecciona un proveedor registrado</option>
+                                <span class="form-label d-block" id="repuesto-proveedores">Proveedores</span>
+                                <div class="border rounded p-2" style="max-height: 200px; overflow:auto"
+                                     role="group" aria-labelledby="repuesto-proveedores">
+                                    @if (ProveedoresDisponibles.Count == 0)
+                                    {
+                                        <span class="form-text">No hay proveedores activos registrados.</span>
+                                    }
                                     @foreach (var proveedor in ProveedoresDisponibles)
                                     {
-                                        <option value="@proveedor.Id">@proveedor.Nombre</option>
-                                    }
-                                </InputSelect>
-                                @if (!string.IsNullOrWhiteSpace(Modelo.Proveedor))
-                                {
-                                    <div class="form-text">Proveedor: @Modelo.Proveedor</div>
-                                }
-                                @if (Modelo.ProveedorId.HasValue && CategoriasProveedor.Count == 0)
-                                {
-                                    <div class="form-text">Este proveedor no tiene categorías de piezas registradas; puedes escribir el tipo manualmente.</div>
-                                }
-                                <ValidationMessage For="() => Modelo.ProveedorId" />
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label">Proveedores asociados</label>
-                                <div class="border rounded p-2" style="max-height: 180px; overflow:auto">
-                                    @foreach (var proveedor in ProveedoresDisponibles)
-                                    {
-                                        <label class="d-flex gap-2 py-1"><input type="checkbox" checked="@ProveedoresSeleccionados.Contains(proveedor.Id)" @onchange="e => CambiarProveedor(proveedor.Id, e.Value is true)" /> @proveedor.Nombre</label>
+                                        <label @key="proveedor.Id" class="d-flex gap-2 py-1">
+                                            <input type="checkbox"
+                                                   checked="@ProveedoresSeleccionados.Contains(proveedor.Id)"
+                                                   @onchange="e => CambiarProveedor(proveedor.Id, e.Value is true)" />
+                                            @proveedor.Nombre
+                                        </label>
                                     }
                                 </div>
-                                <div class="form-text">Puedes asociar varios proveedores a este repuesto.</div>
+                                <div class="form-text">Marca uno o varios proveedores para este repuesto.</div>
                             </div>
-                            @if (RepuestosAsociados.Count > 0)
-                            {
-                                <div class="col-12">
-                                    <label class="form-label">Piezas ya asociadas a @ProveedorDetalle?.Nombre</label>
-                                    <div class="list-group">
-                                        @foreach (var repuesto in RepuestosAsociados)
-                                        {
-                                            <div @key="repuesto.Id" class="list-group-item">
-                                                <strong>@repuesto.Nombre</strong>
-                                                <span class="d-block small">@repuesto.Marca / @repuesto.Tipo · Disponibles: @repuesto.Disponibles</span>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                            @if (OfertasProveedor.Count > 0)
-                            {
-                                <div class="col-12">
-                                    <label class="form-label">Repuestos que ofrece @ProveedorDetalle?.Nombre</label>
-                                    <div class="list-group">
-                                        @foreach (var oferta in OfertasProveedor)
-                                        {
-                                            <button @key="oferta.Id" type="button"
-                                                    class="list-group-item list-group-item-action @(OfertaSeleccionadaId == oferta.Id ? "active" : string.Empty)"
-                                                    aria-pressed="@(OfertaSeleccionadaId == oferta.Id)"
-                                                    @onclick="() => SeleccionarOferta(oferta)">
-                                                <span class="d-flex justify-content-between gap-3">
-                                                    <strong>@oferta.Nombre</strong>
-                                                    <span>@oferta.Precio.ToString("C")</span>
-                                                </span>
-                                                <span class="d-block small">
-                                                    @oferta.Marca / @oferta.Tipo
-                                                @if (!string.IsNullOrWhiteSpace(oferta.Tamano))
-                                                {
-                                                        <text> / @oferta.Tamano</text>
-                                                }
-                                                    · Disponibles: @oferta.Cantidad
-                                                </span>
-                                            </button>
-                                        }
-                                    </div>
-                                    <div class="form-text">Se muestran todas las piezas del catálogo. Selecciona una para completar los datos del repuesto; puedes ajustarlos antes de guardar.</div>
-                                </div>
-                            }
-                            else if (Modelo.ProveedorId.HasValue)
-                            {
-                                <div class="col-12 form-text">Este proveedor no tiene repuestos registrados en su catálogo.</div>
-                            }
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -208,36 +113,18 @@
 
     private RepuestoModel Modelo { get; set; } = new();
     private string? Error { get; set; }
+    private string? ErrorProveedores { get; set; }
     private bool Guardando { get; set; }
     private bool VisibleAnterior { get; set; }
     private int? IdCargado { get; set; }
 
     private List<Proveedores> ProveedoresDisponibles { get; set; } = [];
-    private Proveedores? ProveedorDetalle { get; set; }
-    private List<string> MarcasProveedor { get; set; } = [];
-    private List<string> CategoriasProveedor { get; set; } = [];
-    private List<RepuestoOfertaProveedor> OfertasProveedor { get; set; } = [];
-    private List<RepuestoModel> RepuestosAsociados => ProveedorDetalle is null
-        ? []
-        : ProveedorDetalle.Repuestos
-            .Concat(ProveedorDetalle.DetallesRepuestos.Select(detalle => detalle.Repuesto))
-            .Where(repuesto => repuesto.Existe)
-            .DistinctBy(repuesto => repuesto.Id)
-            .OrderBy(repuesto => repuesto.Nombre)
-            .ToList();
-    private int? OfertaSeleccionadaId { get; set; }
-    private string? ErrorProveedores { get; set; }
     private HashSet<int> ProveedoresSeleccionados { get; set; } = [];
 
     protected override async Task OnParametersSetAsync()
     {
         if (Visible && (!VisibleAnterior || IdCargado != Repuesto?.Id))
         {
-            ProveedorDetalle = null;
-            MarcasProveedor = [];
-            CategoriasProveedor = [];
-            OfertasProveedor = [];
-            OfertaSeleccionadaId = null;
             Modelo = Repuesto is null
                 ? new RepuestoModel()
                 : new RepuestoModel
@@ -255,12 +142,12 @@
                     ProveedorDetalle = null
                 };
             Error = null;
-            ProveedoresSeleccionados = Repuesto?.DetallesProveedores.Select(detalle => detalle.ProveedorId).ToHashSet() ?? [];
-            if (ProveedoresSeleccionados.Count == 0 && Modelo.ProveedorId.HasValue) ProveedoresSeleccionados.Add(Modelo.ProveedorId.Value);
             ErrorProveedores = null;
-            OfertaSeleccionadaId = null;
-            ProveedorDetalle = null;
-            OfertasProveedor = [];
+            ProveedoresSeleccionados = Repuesto?.DetallesProveedores.Select(detalle => detalle.ProveedorId).ToHashSet() ?? [];
+            if (ProveedoresSeleccionados.Count == 0 && Modelo.ProveedorId.HasValue)
+            {
+                ProveedoresSeleccionados.Add(Modelo.ProveedorId.Value);
+            }
             IdCargado = Repuesto?.Id;
             await CargarProveedores();
         }
@@ -273,94 +160,28 @@
         try
         {
             ProveedoresDisponibles = await RepuestosServices.ObtenerProveedoresDisponibles();
-            ProveedoresDisponibles = ProveedoresDisponibles
-                .Where(proveedor => proveedor.Estado == "Activo" || proveedor.Id == Modelo.ProveedorId)
-                .OrderBy(proveedor => proveedor.Nombre)
-                .ToList();
 
-            var proveedor = Modelo.ProveedorId.HasValue
-                ? await ProveedoresStore.ObtenerPorId(Modelo.ProveedorId.Value)
-                : ProveedoresDisponibles.FirstOrDefault(item =>
-                    string.Equals(item.Nombre, Modelo.Proveedor, StringComparison.OrdinalIgnoreCase));
-
-            if (proveedor is not null)
+            // Si el repuesto ya tiene asociado un proveedor inactivo, se muestra para que pueda desmarcarse.
+            foreach (var id in ProveedoresSeleccionados.Where(id => ProveedoresDisponibles.All(p => p.Id != id)).ToList())
             {
-                Modelo.ProveedorId = proveedor.Id;
-                Modelo.Proveedor = proveedor.Nombre;
-                if (ProveedoresDisponibles.All(item => item.Id != proveedor.Id))
+                var proveedor = await ProveedoresStore.ObtenerPorId(id);
+                if (proveedor is not null)
                 {
                     ProveedoresDisponibles.Add(proveedor);
-                    ProveedoresDisponibles = ProveedoresDisponibles.OrderBy(item => item.Nombre).ToList();
                 }
-                await CargarCatalogosProveedor(proveedor.Id);
-                MarcarOfertaActual();
+                else
+                {
+                    ProveedoresSeleccionados.Remove(id);
+                }
             }
+
+            ProveedoresDisponibles = ProveedoresDisponibles.OrderBy(proveedor => proveedor.Nombre).ToList();
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "No se pudieron cargar los proveedores disponibles.");
             ErrorProveedores = "No se pudieron cargar los proveedores. Inténtalo de nuevo.";
         }
-    }
-
-    private async Task ProveedorSeleccionadoCambiado()
-    {
-        ProveedorDetalle = null;
-        MarcasProveedor = [];
-        CategoriasProveedor = [];
-        OfertasProveedor = [];
-        OfertaSeleccionadaId = null;
-        Modelo.Proveedor = null;
-
-        if (Modelo.ProveedorId is not int proveedorId)
-        {
-            return;
-        }
-
-        await CargarCatalogosProveedor(proveedorId);
-        if (ProveedorDetalle is not null)
-        {
-            Modelo.Proveedor = ProveedorDetalle.Nombre;
-            MarcarOfertaActual();
-        }
-    }
-
-    private async Task CargarCatalogosProveedor(int proveedorId)
-    {
-        ProveedorDetalle = await ProveedoresStore.ObtenerPorId(proveedorId);
-        MarcasProveedor = ProveedorDetalle?.Marcas
-            .Select(relacion => relacion.Marca.Nombre)
-            .OrderBy(nombre => nombre)
-            .ToList() ?? [];
-        CategoriasProveedor = ProveedorDetalle?.CategoriasPiezas
-            .Select(relacion => relacion.CategoriaPieza.Nombre)
-            .OrderBy(nombre => nombre)
-            .ToList() ?? [];
-        OfertasProveedor = ProveedorDetalle?.CatalogoRepuestos
-            .OrderBy(oferta => oferta.Nombre)
-            .ThenBy(oferta => oferta.Marca)
-            .ToList() ?? [];
-    }
-
-    private void MarcarOfertaActual()
-    {
-        var oferta = OfertasProveedor.FirstOrDefault(oferta =>
-            string.Equals(oferta.Nombre, Modelo.Nombre, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(oferta.Marca, Modelo.Marca, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(oferta.Tipo, Modelo.Tipo, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(oferta.Tamano, Modelo.Tamano, StringComparison.OrdinalIgnoreCase));
-        OfertaSeleccionadaId = oferta?.Id;
-    }
-
-    private void SeleccionarOferta(RepuestoOfertaProveedor oferta)
-    {
-        OfertaSeleccionadaId = oferta.Id;
-        Modelo.Nombre = oferta.Nombre;
-        Modelo.Marca = oferta.Marca;
-        Modelo.Tipo = oferta.Tipo;
-        Modelo.Tamano = oferta.Tamano;
-        Modelo.Disponibles = oferta.Cantidad;
-        Modelo.PrecioUnitario = oferta.Precio;
     }
 
     private async Task Guardar()
@@ -374,6 +195,11 @@
         Error = null;
         try
         {
+            // El primer proveedor marcado queda como principal (columna Proveedor/ProveedorId).
+            var principal = ProveedoresDisponibles.FirstOrDefault(p => ProveedoresSeleccionados.Contains(p.Id));
+            Modelo.ProveedorId = principal?.Id;
+            Modelo.Proveedor = principal?.Nombre;
+
             if (Modelo.Id == 0)
             {
                 await RepuestosServices.Crear(Modelo, ProveedoresSeleccionados.ToArray());
